@@ -2,6 +2,23 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    if ((url.pathname === "/" || url.pathname === "/index.html") &&
+        (request.method === "GET" || request.method === "HEAD")) {
+      const accept = request.headers.get("Accept") || "";
+      const wantsMarkdown = accept.split(",").some(part => {
+        const [type, ...params] = part.trim().split(";");
+        return type.trim().toLowerCase() === "text/markdown" &&
+          !params.some(p => /^q\s*=\s*0(?:\.0*)?$/i.test(p.trim()));
+      });
+      const asset = wantsMarkdown
+        ? await env.ASSETS.fetch(new Request(new URL("/ai-content.md", url), { method: request.method }))
+        : await env.ASSETS.fetch(request);
+      const headers = new Headers(asset.headers);
+      headers.append("Vary", "Accept");
+      if (wantsMarkdown && asset.ok) headers.set("Content-Type", "text/markdown; charset=utf-8");
+      return new Response(asset.body, { status: asset.status, headers });
+    }
+
     if (url.pathname !== "/api/contact") {
       return env.ASSETS.fetch(request);
     }
